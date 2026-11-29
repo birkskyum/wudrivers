@@ -76,6 +76,7 @@ On the machine itself, `wudrivers` reads the SMBIOS strings from `/sys/class/dmi
 
 ```
 wudrivers chids                       # the CHIDs Windows derives for this machine
+wudrivers chids --stubble             # SMBIOS + panel EDID CHIDs in ubuntu/stubble format
 wudrivers list                        # the bundles Windows Update holds for it
 wudrivers download -x -o drivers      # download and unpack them
 ```

@@ -12,11 +12,11 @@ import uuid
 
 NAMESPACE = uuid.UUID("70ffd812-4c7f-4c7d-0000-000000000000")
 
-# Field names as fwupd's `fwupdtool hwids` prints them
+# Field names as fwupd's `fwupdtool hwids` and `ubuntu/stubble`'s `hwids.py` print them
 FIELDS = (
     "Manufacturer", "Family", "ProductName", "ProductSku", "BaseboardManufacturer",
     "BaseboardProduct", "BiosVendor", "BiosVersion", "BiosMajorRelease", "BiosMinorRelease",
-    "EnclosureKind",
+    "EnclosureKind", "EDID",
 )
 
 # HardwareID-0 to HardwareID-14, most specific first
@@ -37,6 +37,27 @@ TYPES = (
     ("Manufacturer", "BaseboardManufacturer", "BaseboardProduct"),
     ("Manufacturer",),
 )
+
+# HardwareID-15 to HardwareID-17: systemd-stub / stubble EDID panel extensions
+EDID_TYPES = (
+    ("Manufacturer", "Family", "ProductName", "EDID"),
+    ("Manufacturer", "Family", "EDID"),
+    ("Manufacturer", "ProductSku", "EDID"),
+)
+
+ALL_TYPES = TYPES + EDID_TYPES
+
+STUBBLE_INFO_FIELDS = (
+    "Manufacturer",
+    "Family",
+    "ProductName",
+    "ProductSku",
+    "BaseboardManufacturer",
+    "BaseboardProduct",
+    "EDID",
+)
+
+EDID_FIXED_HEADER = b"\x00\xff\xff\xff\xff\xff\xff\x00"
 
 # /sys/class/dmi/id files for each field. chassis_type is decimal there and bios_release is "major.minor".
 SYSFS = {
@@ -70,14 +91,54 @@ def chid(values):
     return str(uuid.UUID(bytes=bytes(digest)))
 
 
-def chids(fields):
+def parse_edid(blob):
+    """Decode a raw EDID blob into the 7-character panel ID used by systemd-stub and stubble."""
+    if not blob or len(blob) < 128 or blob[:8] != EDID_FIXED_HEADER:
+        return None
+    manuf_id = int.from_bytes(blob[8:10], byteorder="big")
+    chars = ["", "", ""]
+    for i in range(3):
+        letter = (manuf_id >> (5 * i)) & 0x1F
+        if not 1 <= letter <= 26:
+            return None
+        chars[2 - i] = chr(letter + ord("A") - 1)
+    product_code = int.from_bytes(blob[10:12], byteorder="little")
+    return f"{''.join(chars)}{product_code:04x}"
+
+
+def edid_from_sysfs(drm_root="/sys/class/drm"):
+    """Read the internal panel EDID ID from DRM sysfs, falling back to a single connected panel."""
+    if not os.path.isdir(drm_root):
+        return None
+    internal, all_panels = [], []
+    for entry in sorted(os.listdir(drm_root)):
+        edid_path = os.path.join(drm_root, entry, "edid")
+        try:
+            with open(edid_path, "rb") as f:
+                panel_id = parse_edid(f.read())
+        except OSError:
+            continue
+        if not panel_id:
+            continue
+        if "-eDP-" in entry or "-DSI-" in entry:
+            internal.append(panel_id)
+        all_panels.append(panel_id)
+    for candidates in (internal, all_panels):
+        unique = list(dict.fromkeys(candidates))
+        if len(unique) == 1:
+            return unique[0]
+    return None
+
+
+def chids(fields, *, include_edid=False):
     """[(type number, CHID)] for every type whose fields are all known, most specific first."""
     fields = normalise(fields)
-    return [(n, chid([fields[k] for k in keys])) for n, keys in enumerate(TYPES) if all(k in fields for k in keys)]
+    types = ALL_TYPES if include_edid else TYPES
+    return [(n, chid([fields[k] for k in keys])) for n, keys in enumerate(types) if all(k in fields for k in keys)]
 
 
-def from_sysfs(root="/sys/class/dmi/id"):
-    """This machine's fields from the kernel's SMBIOS export."""
+def from_sysfs(root="/sys/class/dmi/id", *, include_edid=False, drm_root="/sys/class/drm"):
+    """This machine's fields from the kernel's SMBIOS (and optionally DRM EDID) exports."""
     fields = {}
     for key, name in SYSFS.items():
         try:
@@ -93,17 +154,38 @@ def from_sysfs(root="/sys/class/dmi/id"):
         fields["BiosMajorRelease"], fields["BiosMinorRelease"] = major, minor
     except OSError:
         pass
+    if include_edid:
+        panel_id = edid_from_sysfs(drm_root)
+        if panel_id:
+            fields["EDID"] = panel_id
     return fields
 
 
 def from_text(text):
-    """Fields and listed CHIDs from `fwupdtool hwids` output or a file in its format."""
+    """Fields and listed CHIDs from `fwupdtool hwids` or `stubble/hwids/hwids.py` output."""
     fields, listed = {}, []
     for line in text.splitlines():
         m = re.match(r"\s*(\w+):\s*(.*?)\s*$", line)
         if m and m.group(1) in FIELDS:
-            fields[m.group(1)] = m.group(2)
+            value = m.group(2)
+            if value and value != "None":
+                fields[m.group(1)] = value
         g = re.match(r"\s*\{?([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\}?", line)
         if g:
             listed.append(g.group(1).lower())
     return fields, listed
+
+
+def format_stubble(fields):
+    """Format SMBIOS/EDID fields and CHIDs #3-#17 in ubuntu/stubble hwids/txt format."""
+    norm = normalise(fields)
+    lines = ["Computer Information", "--------------------"]
+    for key in STUBBLE_INFO_FIELDS:
+        if key in norm:
+            lines.append(f"{key}: {norm[key]}")
+    lines += ["Hardware IDs", "------------"]
+    for n, guid in chids(norm, include_edid=True):
+        if n < 3:
+            continue
+        lines.append(f"{{{guid}}}   <- " + " + ".join(ALL_TYPES[n]))
+    return "\n".join(lines) + "\n"

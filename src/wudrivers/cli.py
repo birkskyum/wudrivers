@@ -40,9 +40,15 @@ def cmd_chids(args):
         with open(args.hwids) as f:
             fields, _ = chid.from_text(f.read())
     else:
-        fields = chid.from_sysfs()
-    for n, c in chid.chids(fields):
-        print(f"{{{c}}}  HardwareID-{n:<2}  " + " + ".join(chid.TYPES[n]))
+        fields = chid.from_sysfs(include_edid=args.stubble and not args.edid)
+    if args.edid:
+        fields["EDID"] = args.edid.strip()
+    if args.stubble:
+        sys.stdout.write(chid.format_stubble(fields))
+        return
+    include_edid = "EDID" in fields
+    for n, c in chid.chids(fields, include_edid=include_edid):
+        print(f"{{{c}}}  HardwareID-{n:<2}  " + " + ".join(chid.ALL_TYPES[n]))
 
 
 def cmd_list(args):
@@ -205,7 +211,9 @@ def main(argv=None):
                        help="directory of <compatible>.list board exclusion files (repeatable)")
 
     p = sub.add_parser("chids", help="print the computer hardware IDs Windows derives from SMBIOS")
-    p.add_argument("--hwids", metavar="FILE", help="SMBIOS fields in `fwupdtool hwids` format (default: this machine's)")
+    p.add_argument("--hwids", metavar="FILE", help="SMBIOS fields in `fwupdtool hwids` or `stubble` format (default: this machine's)")
+    p.add_argument("--edid", metavar="ID", help="panel EDID ID (e.g. LGD077b) to include stubble/systemd-stub EDID CHIDs (#15-#17)")
+    p.add_argument("--stubble", action="store_true", help="print ubuntu/stubble hwids/txt format including panel EDID CHIDs (#3-#17)")
     p.set_defaults(func=cmd_chids)
     p = sub.add_parser("list", help="list the maker bundles Windows Update holds for a machine")
     machine(p)

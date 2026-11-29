@@ -1,0 +1,20 @@
+pkgbase = wudrivers
+	pkgdesc = Download Windows Update driver bundles and install device-tree firmware
+	pkgver = 0.2.0
+	pkgrel = 1
+	url = https://github.com/birkskyum/wudrivers
+	arch = any
+	license = MIT
+	makedepends = python-build
+	makedepends = python-installer
+	makedepends = python-setuptools
+	makedepends = python-wheel
+	depends = python
+	optdepends = cabextract: unpack driver cabinets
+	optdepends = libarchive: unpack driver cabinets with bsdtar
+	optdepends = 7zip: unpack driver cabinets with 7z
+	optdepends = zstd: hash compressed .zst system firmware
+	source = wudrivers-0.2.0.tar.gz::https://github.com/birkskyum/wudrivers/archive/refs/tags/v0.2.0.tar.gz
+	sha256sums = 1a8b807c4e452db0638487848ece0ec38db2ea5ca1c5b3308967b03b1db8c481
+
+pkgname = wudrivers

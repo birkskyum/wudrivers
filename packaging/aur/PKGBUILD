@@ -1,0 +1,36 @@
+# Maintainer: Birk Skyum <birk.skyum@pm.me>
+
+pkgname=wudrivers
+pkgver=0.2.0
+pkgrel=1
+pkgdesc='Download Windows Update driver bundles and install device-tree firmware'
+arch=('any')
+url='https://github.com/birkskyum/wudrivers'
+license=('MIT')
+depends=('python')
+optdepends=(
+  'cabextract: unpack driver cabinets'
+  'libarchive: unpack driver cabinets with bsdtar'
+  '7zip: unpack driver cabinets with 7z'
+  'zstd: hash compressed .zst system firmware'
+)
+makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('1a8b807c4e452db0638487848ece0ec38db2ea5ca1c5b3308967b03b1db8c481')
+
+build() {
+  cd "$pkgname-$pkgver"
+  python -m build --wheel --no-isolation
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  PYTHONPATH=src python -m unittest discover -s tests -v
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

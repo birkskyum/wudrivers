@@ -24,3 +24,35 @@ jobs:
           python -m pip install --no-deps .
           wudrivers --version
           wudrivers firmware --help
+
+  nix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: DeterminateSystems/nix-installer-action@main
+      - name: Check flake and build package
+        run: |
+          nix flake check --print-build-logs
+          nix build --print-build-logs
+          ./result/bin/wudrivers --version
+          ./result/bin/wudrivers firmware --help
+
+  aur-pkgbuild:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed python python-build python-installer python-setuptools python-wheel cabextract zstd
+          useradd -m builder
+      - name: Validate .SRCINFO and build package
+        run: |
+          cp -a packaging/aur /tmp/aur
+          chown -R builder:builder /tmp/aur
+          su - builder -c 'cd /tmp/aur && diff -u .SRCINFO <(makepkg --printsrcinfo)'
+          su - builder -c 'cd /tmp/aur && makepkg --noconfirm'
+          pacman -U --noconfirm /tmp/aur/wudrivers-*.pkg.tar.*
+          wudrivers --version
+          wudrivers firmware --help

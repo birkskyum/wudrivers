@@ -35,11 +35,29 @@ through an HTTP range request first and downloads only the cabinets that hold a 
 
 ## Install
 
-It needs Python 3.11 or newer and nothing else to list and download. Unpacking (`--extract`) uses
-`cabextract`, `bsdtar` from libarchive, or `7z`, whichever is installed.
+It needs Python 3.11 or newer and nothing else to list and download. Unpacking (`--extract` and `firmware install`) uses `cabextract`, `bsdtar` from libarchive, or `7z`, whichever is installed.
+
+**pipx (any distro)**
 
 ```
 pipx install git+https://github.com/birkskyum/wudrivers
+```
+
+**Nix / NixOS (flake, bundles `cabextract` and `zstd`)**
+
+```
+nix run github:birkskyum/wudrivers -- firmware list
+nix profile install github:birkskyum/wudrivers
+```
+
+Or add `github:birkskyum/wudrivers` as a flake input and use `packages.<system>.default` or `overlays.default`.
+
+**Arch Linux (PKGBUILD in `packaging/aur`)**
+
+```
+git clone https://github.com/birkskyum/wudrivers
+cd wudrivers/packaging/aur
+makepkg -si
 ```
 
 ## Usage

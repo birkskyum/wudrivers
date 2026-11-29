@@ -37,6 +37,16 @@ through an HTTP range request first and downloads only the cabinets that hold a 
 
 It needs Python 3.11 or newer and nothing else to list and download. Unpacking (`--extract` and `firmware install`) uses `cabextract`, `bsdtar` from libarchive, or `7z`, whichever is installed.
 
+**Native packages (Debian/Ubuntu `.deb`, Fedora/openSUSE `.rpm`, Arch `.pkg.tar.zst`)**
+
+Download the package for your distro from the [GitHub Releases](https://github.com/birkskyum/wudrivers/releases) page:
+
+```
+sudo apt install ./wudrivers_*_all.deb          # Debian / Ubuntu
+sudo dnf install ./wudrivers-*.noarch.rpm       # Fedora / openSUSE
+sudo pacman -U ./wudrivers-*.pkg.tar.zst        # Arch Linux
+```
+
 **pipx (any distro)**
 
 ```
@@ -52,7 +62,7 @@ nix profile install github:birkskyum/wudrivers
 
 Or add `github:birkskyum/wudrivers` as a flake input and use `packages.<system>.default` or `overlays.default`.
 
-**Arch Linux (PKGBUILD in `packaging/aur`)**
+**Arch Linux (from source PKGBUILD in `packaging/aur`)**
 
 ```
 git clone https://github.com/birkskyum/wudrivers

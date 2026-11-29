@@ -71,6 +71,30 @@ wudrivers list --chid 9b723570-d493-5541-ae58-49087512f816
 
 Each bundle lands in `<output>/<CHID>-<version>/`, with its metadata in `bundle.json`.
 
+### Installing device-tree firmware on any Linux distro
+
+On Snapdragon and other device-tree ARM laptops, `wudrivers firmware` reads the running device tree (`/sys/firmware/devicetree/base/**/firmware-name`), finds which firmware files are missing from `/usr/lib/firmware` (or `/lib/firmware`), downloads only the matching driver cabinets from Windows Update, installs the files under `updates/`, and wires GPU `zap-shader` firmware into the distro's initramfs.
+
+```
+wudrivers firmware list                         # show every device-tree firmware file and its status
+wudrivers firmware list --missing               # print only missing paths, one per line
+sudo wudrivers firmware install                 # fetch missing files from Windows Update and rebuild initramfs
+sudo wudrivers firmware install -s /mnt/win/Windows/System32/DriverStore/FileRepository
+wudrivers firmware install -o ./firmware-stage  # rootless staging (NixOS, custom ISOs, offline checks)
+sudo wudrivers firmware retire                  # remove updates/ copies once linux-firmware ships the full node
+```
+
+When multiple driver versions hold the same filename, `wudrivers firmware install` matches installed companion firmware by SHA-256 or picks the complete driver package with the newest INF `DriverVer`, and refuses ambiguous matches rather than mixing DSP releases. It also handles the Windows `*_dtbs.elf` naming for `*_dtb.mbn` entries and respects `/usr/share/wudrivers/provided.d/<compatible>.list` and `/usr/share/qcom-firmware-extract/provided.d/<compatible>.list`.
+
+Initramfs integration auto-detects the host distro (override with `--initramfs auto|dracut|initramfs-tools|mkinitcpio|none` or skip rebuilding with `--no-rebuild`):
+
+| Distro / tool | Config written | Rebuild command |
+| --- | --- | --- |
+| Fedora, openSUSE (`dracut`) | `/etc/dracut.conf.d/90-wudrivers-firmware.conf` | `dracut --regenerate-all --force` |
+| Ubuntu, Debian (`initramfs-tools`) | `/etc/initramfs-tools/hooks/wudrivers-firmware` | `update-initramfs -u` |
+| Arch, Omarchy (`mkinitcpio`) | `/etc/mkinitcpio.conf.d/wudrivers-firmware.conf` | `limine-update` or `mkinitcpio -P` |
+| NixOS / custom (`-o DIR` or `--initramfs none`) | none | none |
+
 ### One file, for build recipes
 
 `wudrivers fetch` downloads a single file of an update by its update ID, revision and SHA-1, which

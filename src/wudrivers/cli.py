@@ -9,7 +9,7 @@ import shutil
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-from . import __version__, chid, fetch, wu
+from . import __version__, chid, fetch, firmware, initramfs, wu
 
 
 def _machine(args):
@@ -116,6 +116,76 @@ def cmd_fetch(args):
     print(output, file=sys.stderr)
 
 
+def _provided_dirs(args):
+    if args.provided_dir:
+        return tuple(args.provided_dir)
+    return firmware.DEFAULT_PROVIDED_DIRS
+
+
+def cmd_firmware_list(args):
+    results, _entries, _suffixes, _known, _provided = firmware.inspect_firmware(
+        dt_root=args.dt_root,
+        fw_root=args.firmware_root,
+        provided_dirs=_provided_dirs(args),
+    )
+    if args.missing:
+        results = [r for r in results if r["status"] == "missing"]
+    if args.json:
+        json.dump(results, sys.stdout, indent=2)
+        print()
+        return
+    if args.missing:
+        for r in results:
+            print(r["name"])
+        return
+    if not results:
+        print("No device-tree firmware-name entries found.")
+        return
+    for r in results:
+        print(f"{r['status']:<9}  {r['name']}")
+
+
+def cmd_firmware_install(args):
+    chids = None if args.source else (lambda: _machine(args))
+    res = firmware.install_firmware(
+        dt_root=args.dt_root,
+        fw_root=args.firmware_root,
+        output_dir=args.output,
+        sources=args.source,
+        chids=chids,
+        arch=args.arch,
+        update_id=args.update,
+        jobs=args.jobs,
+        provided_dirs=_provided_dirs(args),
+        manifest_path=args.manifest,
+        initramfs_mode=args.initramfs,
+        rebuild=not args.no_rebuild,
+        dry_run=args.dry_run,
+        log=lambda m: print(f"wudrivers: {m}", file=sys.stderr),
+        warn=lambda m: print(f"wudrivers: {m}", file=sys.stderr),
+    )
+    if args.json:
+        json.dump(res, sys.stdout, indent=2)
+        print()
+
+
+def cmd_firmware_retire(args):
+    res = firmware.retire_firmware(
+        dt_root=args.dt_root,
+        fw_root=args.firmware_root,
+        provided_dirs=_provided_dirs(args),
+        manifest_path=args.manifest,
+        initramfs_mode=args.initramfs,
+        rebuild=not args.no_rebuild,
+        dry_run=args.dry_run,
+        log=lambda m: print(f"wudrivers: {m}", file=sys.stderr),
+        warn=lambda m: print(f"wudrivers: {m}", file=sys.stderr),
+    )
+    if args.json:
+        json.dump(res, sys.stdout, indent=2)
+        print()
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="wudrivers", description=__doc__)
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -125,6 +195,14 @@ def main(argv=None):
         p.add_argument("--hwids", metavar="FILE", help="SMBIOS fields in `fwupdtool hwids` format (default: this machine's)")
         p.add_argument("--chid", action="append", metavar="GUID", help="a computer hardware ID to ask about (repeatable)")
         p.add_argument("--arch", default="arm64", choices=("arm64", "amd64"), help="Windows architecture (default: arm64)")
+
+    def firmware_paths(p):
+        p.add_argument("--dt-root", default=str(firmware.DEFAULT_DT_ROOT), metavar="DIR",
+                       help="device-tree root (default: /sys/firmware/devicetree/base)")
+        p.add_argument("--firmware-root", default=None, metavar="DIR",
+                       help="system firmware directory (default: /usr/lib/firmware or /lib/firmware)")
+        p.add_argument("--provided-dir", action="append", metavar="DIR",
+                       help="directory of <compatible>.list board exclusion files (repeatable)")
 
     p = sub.add_parser("chids", help="print the computer hardware IDs Windows derives from SMBIOS")
     p.add_argument("--hwids", metavar="FILE", help="SMBIOS fields in `fwupdtool hwids` format (default: this machine's)")
@@ -152,10 +230,48 @@ def main(argv=None):
     p.add_argument("--arch", default="arm64", choices=("arm64", "amd64"), help="Windows architecture (default: arm64)")
     p.set_defaults(func=cmd_fetch)
 
+    fw_parser = sub.add_parser("firmware", help="inspect, install or retire device-tree firmware across Linux distros")
+    fw_sub = fw_parser.add_subparsers(dest="firmware_command", required=True)
+
+    p = fw_sub.add_parser("list", help="list firmware-name entries from the device tree and their status")
+    firmware_paths(p)
+    p.add_argument("--missing", action="store_true", help="only print missing firmware paths")
+    p.add_argument("--json", action="store_true", help="print status entries as JSON")
+    p.set_defaults(func=cmd_firmware_list)
+
+    p = fw_sub.add_parser("install", help="fetch and install missing device-tree firmware into updates/ or a staging directory")
+    machine(p)
+    firmware_paths(p)
+    p.add_argument("-s", "--source", action="append", metavar="DIR",
+                   help="search local driver directory or Windows DriverStore instead of Windows Update (repeatable)")
+    p.add_argument("-o", "--output", metavar="DIR",
+                   help="write matched firmware into DIR instead of <firmware-root>/updates (no root or initramfs rebuild)")
+    p.add_argument("--manifest", metavar="FILE",
+                   help="manifest file recording installed copies (default: /var/lib/wudrivers/firmware-manifest.json)")
+    p.add_argument("--update", metavar="ID", help="only the Windows Update bundle with this update ID")
+    p.add_argument("-j", "--jobs", type=int, default=8, help="downloads at the same time (default: 8)")
+    p.add_argument("--initramfs", default="auto", choices=initramfs.MODES,
+                   help="initramfs backend for GPU zap shaders (default: auto)")
+    p.add_argument("--no-rebuild", action="store_true", help="skip rebuilding the initramfs after installing")
+    p.add_argument("--dry-run", action="store_true", help="show what would be installed without writing files")
+    p.add_argument("--json", action="store_true", help="print summary as JSON")
+    p.set_defaults(func=cmd_firmware_install)
+
+    p = fw_sub.add_parser("retire", help="remove updates/ copies once packaged firmware ships the whole device-tree node")
+    firmware_paths(p)
+    p.add_argument("--manifest", metavar="FILE",
+                   help="manifest file recording installed copies (default: /var/lib/wudrivers/firmware-manifest.json)")
+    p.add_argument("--initramfs", default="auto", choices=initramfs.MODES,
+                   help="initramfs backend for GPU zap shaders (default: auto)")
+    p.add_argument("--no-rebuild", action="store_true", help="skip rebuilding the initramfs after retiring")
+    p.add_argument("--dry-run", action="store_true", help="show what would be retired without deleting files")
+    p.add_argument("--json", action="store_true", help="print summary as JSON")
+    p.set_defaults(func=cmd_firmware_retire)
+
     args = parser.parse_args(argv)
     try:
         args.func(args)
-    except (wu.Error, fetch.Error) as e:
+    except (wu.Error, fetch.Error, firmware.Error, initramfs.Error) as e:
         sys.exit(f"wudrivers: {e}")
 
 

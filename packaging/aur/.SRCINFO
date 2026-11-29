@@ -1,6 +1,6 @@
 pkgbase = wudrivers
 	pkgdesc = Download Windows Update driver bundles and install device-tree firmware
-	pkgver = 0.2.0
+	pkgver = 0.2.1
 	pkgrel = 1
 	url = https://github.com/birkskyum/wudrivers
 	arch = any
@@ -14,7 +14,7 @@ pkgbase = wudrivers
 	optdepends = libarchive: unpack driver cabinets with bsdtar
 	optdepends = 7zip: unpack driver cabinets with 7z
 	optdepends = zstd: hash compressed .zst system firmware
-	source = wudrivers-0.2.0.tar.gz::https://github.com/birkskyum/wudrivers/archive/refs/tags/v0.2.0.tar.gz
-	sha256sums = 1a8b807c4e452db0638487848ece0ec38db2ea5ca1c5b3308967b03b1db8c481
+	source = wudrivers-0.2.1.tar.gz::https://github.com/birkskyum/wudrivers/archive/refs/tags/v0.2.1.tar.gz
+	sha256sums = fd68de766d2d0e353fa6084aa5761bcc48c5f6532ef5a272427b49c3a08d618f
 
 pkgname = wudrivers
